@@ -8,11 +8,11 @@ from app.services.pdf_loader import pdf_loader
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: Load all PDFs from data folder
-    print("🚀 Starting LangChain PDF Chatbot...")
+    print("Starting LangChain PDF Chatbot...")
     pdf_loader.load_all_pdfs()
     yield
     # Shutdown
-    print("👋 Shutting down...")
+    print("Shutting down...")
 
 app = FastAPI(
     title="LangChain PDF Chatbot API",

@@ -18,10 +18,10 @@ class PDFLoader:
         pdf_files = list(Path(self.pdf_dir).glob("*.pdf"))
 
         if not pdf_files:
-            print(f"⚠ No PDFs found in {self.pdf_dir}")
+            print(f"WARNING: No PDFs found in {self.pdf_dir}")
             return
 
-        print(f"📚 Loading {len(pdf_files)} PDFs with LangChain...")
+        print(f"Loading {len(pdf_files)} PDFs with LangChain...")
 
         for pdf_path in pdf_files:
             try:
@@ -29,7 +29,7 @@ class PDFLoader:
 
                 # Check if already loaded
                 if vector_store.has_documents(filename):
-                    print(f"  ✓ {filename} already loaded")
+                    print(f"  [OK] {filename} already loaded")
                     continue
 
                 # Load PDF using LangChain PyPDFLoader
@@ -45,11 +45,11 @@ class PDFLoader:
 
                 # Add to vector store
                 vector_store.add_documents(chunks, filename)
-                print(f"  ✓ {filename} loaded ({len(chunks)} chunks)")
+                print(f"  [OK] {filename} loaded ({len(chunks)} chunks)")
 
             except Exception as e:
-                print(f"  ✗ Error loading {pdf_path.name}: {str(e)}")
+                print(f"  [ERROR] Error loading {pdf_path.name}: {str(e)}")
 
-        print("✅ PDF loading complete")
+        print("PDF loading complete")
 
 pdf_loader = PDFLoader()

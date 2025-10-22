@@ -40,3 +40,4 @@ uvicorn app.main:app --reload --port 8001
 ## Usage
 
 Same frontend works with both backends. Just change API port in vite.config.js proxy.
+

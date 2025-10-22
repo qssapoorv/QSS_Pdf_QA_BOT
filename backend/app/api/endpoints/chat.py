@@ -30,7 +30,7 @@ async def chat(request: ChatRequest):
         if min_distance > 0.7:  # Threshold for relevance
             raise HTTPException(
                 status_code=404,
-                detail="❌ I cannot find relevant information in the PDFs to answer your question. Please ask questions related to the uploaded documents."
+                detail="This question is not related to QSS Technosoft. Please ask questions about our company, services, products, or business operations."
             )
 
         # Combine retrieved chunks as context
