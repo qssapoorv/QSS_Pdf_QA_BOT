@@ -1,6 +1,6 @@
 from langchain_ollama import OllamaLLM
 from langchain_core.prompts import PromptTemplate
-from langchain_classic.chains import RetrievalQA
+from langchain.chains import RetrievalQA
 from app.core.config import settings
 from app.services.vector_store import vector_store
 
@@ -10,7 +10,7 @@ class RAGService:
         self.llm = OllamaLLM(
             model=settings.OLLAMA_MODEL,
             base_url=settings.OLLAMA_BASE_URL,
-            temperature=0.1
+            temperature=0.3
         )
 
         # Define prompt template

@@ -17,7 +17,7 @@ Complete rewrite using **LangChain** framework for RAG implementation.
 ```bash
 cd langchain-backend
 pip install -r requirements.txt
-copy .env.example .env
+cp .env.example .env
 uvicorn app.main:app --reload --port 8001
 ```
 
