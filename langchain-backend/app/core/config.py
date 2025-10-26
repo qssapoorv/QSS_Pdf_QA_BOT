@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     API_PREFIX: str = "/api"
     PORT: int = 8000
 
+    # Database Configuration
+    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/qss_chatbot"
+
     class Config:
         env_file = ".env"
         case_sensitive = True

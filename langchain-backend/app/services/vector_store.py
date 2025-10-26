@@ -22,7 +22,7 @@ class VectorStoreService:
     def add_documents(self, documents: List, source: str):
         """Add documents to vector store"""
         self.vectorstore.add_documents(documents)
-        self.vectorstore.persist()
+        # Note: ChromaDB automatically persists data in newer versions
 
     def similarity_search(self, query: str, k: int = 3):
         """Search for similar documents"""

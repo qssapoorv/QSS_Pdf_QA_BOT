@@ -10,7 +10,7 @@ class RAGService:
         self.llm = OllamaLLM(
             model=settings.OLLAMA_MODEL,
             base_url=settings.OLLAMA_BASE_URL,
-            temperature=0.3
+            temperature=0.2
         )
 
         # Define prompt template

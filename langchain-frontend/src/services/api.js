@@ -61,9 +61,12 @@ api.interceptors.response.use(
 // Chat API endpoints
 export const chatAPI = {
   // Send a question and get answer
-  sendMessage: async (message) => {
+  sendMessage: async (message, sessionId = null) => {
     try {
-      const response = await api.post('/chat', { question: message });
+      const response = await api.post('/chat', {
+        question: message,
+        session_id: sessionId
+      });
       return response.data;
     } catch (error) {
       throw error;
@@ -101,6 +104,59 @@ export const chatAPI = {
       }
     } catch (error) {
       if (onError) onError(error);
+      throw error;
+    }
+  },
+};
+
+// Session API endpoints
+export const sessionAPI = {
+  // Get all chat sessions
+  getAllSessions: async () => {
+    try {
+      const response = await api.get('/sessions');
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  // Get a specific session with messages
+  getSession: async (sessionId) => {
+    try {
+      const response = await api.get(`/sessions/${sessionId}`);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  // Create a new session
+  createSession: async (title = 'New Chat') => {
+    try {
+      const response = await api.post('/sessions', { title });
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  // Delete a session
+  deleteSession: async (sessionId) => {
+    try {
+      const response = await api.delete(`/sessions/${sessionId}`);
+      return response.data;
+    } catch (error) {
+      throw error;
+    }
+  },
+
+  // Update session title
+  updateSessionTitle: async (sessionId, title) => {
+    try {
+      const response = await api.put(`/sessions/${sessionId}/title`, { title });
+      return response.data;
+    } catch (error) {
       throw error;
     }
   },
