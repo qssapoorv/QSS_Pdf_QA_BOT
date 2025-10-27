@@ -1,6 +1,7 @@
 from langchain_ollama import OllamaLLM
-from langchain_core.prompts import PromptTemplate
-from langchain.chains import RetrievalQA
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import RunnablePassthrough
 from app.core.config import settings
 from app.services.vector_store import vector_store
 
@@ -14,8 +15,7 @@ class RAGService:
         )
 
         # Define prompt template
-        self.prompt_template = PromptTemplate(
-            template="""Based on the following context from PDF documents, answer the question accurately and concisely.
+        self.prompt = ChatPromptTemplate.from_template("""Based on the following context from PDF documents, answer the question accurately and concisely.
 
 INSTRUCTIONS:
 - First, determine if the question is related to QSS Technosoft, the company's services, products, or business
@@ -35,37 +35,41 @@ Context:
 
 Question: {question}
 
-Answer:""",
-            input_variables=["context", "question"]
-        )
+Answer:""")
 
         # Create retriever
         self.retriever = vector_store.get_retriever(k=3)
 
-        # Create RetrievalQA chain
-        self.qa_chain = RetrievalQA.from_chain_type(
-            llm=self.llm,
-            chain_type="stuff",
-            retriever=self.retriever,
-            return_source_documents=True,
-            chain_type_kwargs={"prompt": self.prompt_template}
+        # Create RAG chain using LCEL
+        def format_docs(docs):
+            return "\n\n".join(doc.page_content for doc in docs)
+
+        self.rag_chain = (
+            {"context": self.retriever | format_docs, "question": RunnablePassthrough()}
+            | self.prompt
+            | self.llm
+            | StrOutputParser()
         )
 
     def get_answer(self, question: str):
         """Get answer using RAG chain"""
         try:
-            result = self.qa_chain.invoke({"query": question})
+            # Get documents for sources
+            docs = self.retriever.invoke(question)
+
+            # Generate answer
+            answer = self.rag_chain.invoke(question)
 
             # Extract sources
             sources = list(set([
                 doc.metadata.get("source", "Unknown")
-                for doc in result["source_documents"]
+                for doc in docs
             ]))
 
             return {
-                "answer": result["result"],
+                "answer": answer,
                 "sources": sources,
-                "source_documents": result["source_documents"]
+                "source_documents": docs
             }
         except Exception as e:
             raise Exception(f"Error generating answer: {str(e)}")

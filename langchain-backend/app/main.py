@@ -5,22 +5,23 @@ from app.core.security import setup_cors
 from app.api.endpoints import chat, sessions
 from app.services.pdf_loader import pdf_loader
 from app.db.database import engine, Base
+from app.db import models  # Import models to register with Base
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup: Create database tables and load PDFs
-    print("Starting LangChain PDF Chatbot...")
+    print("🚀 Starting LangChain PDF Chatbot...")
 
     # Create database tables
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    print("Database tables created successfully")
+    print("✓ Database tables created successfully")
 
     # Load PDFs
     pdf_loader.load_all_pdfs()
     yield
     # Shutdown
-    print("Shutting down...")
+    print("👋 Shutting down...")
 
 app = FastAPI(
     title="LangChain PDF Chatbot API",
