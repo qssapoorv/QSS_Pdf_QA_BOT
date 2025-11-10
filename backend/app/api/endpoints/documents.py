@@ -1,49 +1,117 @@
-from fastapi import APIRouter, HTTPException
-from app.models.schemas import DocumentListResponse, DocumentInfo
-from app.services.vector_store import vector_store
+from fastapi import APIRouter, UploadFile, File, HTTPException
+from pathlib import Path
 from app.core.config import settings
+from app.services.pdf_loader import pdf_loader
+from typing import List
 import os
-from datetime import datetime
 
 router = APIRouter()
 
-@router.get("/documents", response_model=DocumentListResponse)
-async def list_documents():
-    """Get list of uploaded PDFs"""
+@router.post("/documents/upload")
+async def upload_document(file: UploadFile = File(...)):
+    """
+    Upload a PDF document and add it to the vector store
+    """
+    # Validate file extension
+    if not file.filename.endswith('.pdf'):
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF files are allowed"
+        )
 
     try:
-        sources = vector_store.get_all_sources()
-        documents = []
+        # Save file to upload directory
+        file_path = Path(settings.UPLOAD_DIR) / file.filename
 
-        for filename in sources:
-            file_path = os.path.join(settings.UPLOAD_DIR, filename)
-            if os.path.exists(file_path):
-                stat = os.stat(file_path)
-                documents.append(DocumentInfo(
-                    filename=filename,
-                    upload_date=datetime.fromtimestamp(stat.st_mtime).isoformat(),
-                    size=stat.st_size
-                ))
+        # Check if file already exists
+        if file_path.exists():
+            raise HTTPException(
+                status_code=400,
+                detail=f"File '{file.filename}' already exists"
+            )
 
-        return DocumentListResponse(documents=documents)
+        # Write file
+        with open(file_path, "wb") as f:
+            content = await file.read()
+            f.write(content)
+
+        # Process and add to vector store
+        pdf_loader.load_pdf(str(file_path))
+
+        return {
+            "message": "Document uploaded and processed successfully",
+            "filename": file.filename,
+            "path": str(file_path)
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        # Clean up file if processing failed
+        if file_path.exists():
+            file_path.unlink()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error processing document: {str(e)}"
+        )
+
+@router.get("/documents")
+async def list_documents():
+    """List all uploaded PDF documents"""
+    try:
+        pdf_dir = Path(settings.UPLOAD_DIR)
+        pdf_files = list(pdf_dir.glob("*.pdf"))
+
+        documents = [
+            {
+                "filename": f.name,
+                "size": f.stat().st_size,
+                "modified": f.stat().st_mtime
+            }
+            for f in pdf_files
+        ]
+
+        return {
+            "count": len(documents),
+            "documents": documents
+        }
 
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error listing documents: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error listing documents: {str(e)}"
+        )
 
 @router.delete("/documents/{filename}")
 async def delete_document(filename: str):
-    """Delete a PDF and its embeddings"""
-
+    """Delete a PDF document (Note: does not remove from vector store)"""
     try:
-        # Delete from vector store
-        vector_store.delete_by_source(filename)
+        file_path = Path(settings.UPLOAD_DIR) / filename
+
+        if not file_path.exists():
+            raise HTTPException(
+                status_code=404,
+                detail=f"Document '{filename}' not found"
+            )
+
+        if not file_path.suffix == '.pdf':
+            raise HTTPException(
+                status_code=400,
+                detail="Only PDF files can be deleted"
+            )
 
         # Delete file
-        file_path = os.path.join(settings.UPLOAD_DIR, filename)
-        if os.path.exists(file_path):
-            os.remove(file_path)
+        file_path.unlink()
 
-        return {"message": f"Document {filename} deleted successfully"}
+        return {
+            "message": f"Document '{filename}' deleted successfully",
+            "note": "Document removed from filesystem. Vector store still contains embeddings."
+        }
 
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error deleting document: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error deleting document: {str(e)}"
+        )

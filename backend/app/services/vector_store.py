@@ -1,58 +1,111 @@
-import chromadb
-from chromadb.config import Settings
-from typing import List, Dict
+"""
+Vector Store Service - Business logic for vector database operations
+Uses LangChain and ChromaDB for RAG (Retrieval-Augmented Generation)
+"""
+
+# LangChain imports for RAG functionality
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
 from app.core.config import settings
-from app.services.embedding_service import embedding_service
+from app.repositories.vector_repository import VectorRepository
+from typing import List
 
-class VectorStore:
+
+class VectorStoreService:
+    """
+    Service layer for vector store operations
+
+    NOTE: This service uses LangChain for RAG functionality
+    - ChromaDB: Vector database for storing document embeddings
+    - HuggingFace: Embedding model for converting text to vectors
+    """
+
     def __init__(self):
-        self.client = chromadb.PersistentClient(
-            path=settings.VECTOR_DB_DIR,
-            settings=Settings(anonymized_telemetry=False)
-        )
-        self.collection = self.client.get_or_create_collection(
-            name="pdf_documents",
-            metadata={"hnsw:space": "cosine"}
-        )
+        """
+        Initialize vector store with embeddings and ChromaDB
 
-    def add_documents(self, texts: List[str], filename: str) -> int:
-        """Add document chunks to vector store"""
-        embeddings = embedding_service.embed_texts(texts)
-
-        ids = [f"{filename}_{i}" for i in range(len(texts))]
-        metadatas = [{"source": filename, "chunk_id": i} for i in range(len(texts))]
-
-        self.collection.add(
-            embeddings=embeddings,
-            documents=texts,
-            metadatas=metadatas,
-            ids=ids
+        LangChain/RAG Components:
+        1. HuggingFaceEmbeddings: Converts text to 384-dimensional vectors
+        2. Chroma: Vector database for semantic similarity search
+        """
+        # Initialize HuggingFace embeddings for RAG
+        # Model: all-MiniLM-L6-v2 - Lightweight, fast, accurate for semantic search
+        self.embeddings = HuggingFaceEmbeddings(
+            model_name=settings.EMBEDDING_MODEL,
+            model_kwargs={'device': 'cpu'},
+            encode_kwargs={'normalize_embeddings': True}
         )
 
-        return len(texts)
-
-    def search(self, query: str, n_results: int = 3) -> Dict:
-        """Search for similar documents"""
-        query_embedding = embedding_service.embed_query(query)
-
-        results = self.collection.query(
-            query_embeddings=[query_embedding],
-            n_results=n_results,
-            include=["documents", "metadatas", "distances"]
+        # Initialize Chroma vector store (LangChain integration)
+        # This is the vector database that stores document embeddings for RAG
+        self.vectorstore = Chroma(
+            persist_directory=settings.VECTOR_DB_DIR,
+            embedding_function=self.embeddings,
+            collection_name="pdf_documents"
         )
 
-        return results
+        # Initialize repository for data access
+        self.repository = VectorRepository(self.vectorstore)
 
-    def delete_by_source(self, filename: str):
-        """Delete all chunks from a specific PDF"""
-        self.collection.delete(where={"source": filename})
+    def add_documents(self, documents: List, source: str) -> List[str]:
+        """
+        Add documents to vector store
 
-    def get_all_sources(self) -> List[str]:
-        """Get list of all unique PDF sources"""
-        all_items = self.collection.get(include=["metadatas"])
-        sources = set()
-        if all_items['metadatas']:
-            sources = {meta['source'] for meta in all_items['metadatas']}
-        return list(sources)
+        NOTE: LangChain/RAG method
+        Converts documents to embeddings and stores in ChromaDB
 
-vector_store = VectorStore()
+        Args:
+            documents: List of LangChain Document objects
+            source: Source identifier (e.g., PDF filename)
+
+        Returns:
+            List of document IDs
+        """
+        return self.repository.add_documents(documents)
+
+    def similarity_search(self, query: str, k: int = 3):
+        """
+        Search for similar documents using semantic similarity
+
+        NOTE: LangChain/RAG method
+        Uses vector embeddings for semantic search (not keyword matching)
+
+        Args:
+            query: Search query
+            k: Number of results to return
+
+        Returns:
+            List of (document, score) tuples
+        """
+        return self.repository.similarity_search(query, k)
+
+    def has_documents(self, source: str) -> bool:
+        """
+        Check if documents from a specific source exist
+
+        Args:
+            source: Source identifier (e.g., PDF filename)
+
+        Returns:
+            bool: True if documents exist
+        """
+        return self.repository.has_documents_from_source(source)
+
+    def get_retriever(self, k: int = 3):
+        """
+        Get a LangChain retriever for RAG pipeline
+
+        NOTE: LangChain/RAG method
+        Retriever is used in RAG chain to fetch relevant context for LLM
+
+        Args:
+            k: Number of documents to retrieve
+
+        Returns:
+            LangChain retriever instance
+        """
+        return self.repository.get_retriever(k)
+
+
+# Global vector store service instance
+vector_store = VectorStoreService()

@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import List
 
 class ChatRequest(BaseModel):
     question: str
@@ -7,16 +7,3 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: List[str] = []
-
-class UploadResponse(BaseModel):
-    filename: str
-    message: str
-    chunks_created: int
-
-class DocumentInfo(BaseModel):
-    filename: str
-    upload_date: str
-    size: int
-
-class DocumentListResponse(BaseModel):
-    documents: List[DocumentInfo]

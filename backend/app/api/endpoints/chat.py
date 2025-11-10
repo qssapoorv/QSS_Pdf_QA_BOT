@@ -1,48 +1,82 @@
 from fastapi import APIRouter, HTTPException
-from app.models.schemas import ChatRequest, ChatResponse
+from pydantic import BaseModel
+from typing import Optional
+from app.services.rag_service import rag_service
 from app.services.vector_store import vector_store
-from app.services.llm_service import llm_service
+from app.services.chat_service import chat_service
 
 router = APIRouter()
 
+class ChatRequest(BaseModel):
+    question: str
+    session_id: Optional[str] = None
+
+class ChatResponse(BaseModel):
+    answer: str
+    sources: list[str]
+    session_id: str
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
-    """Answer questions based on uploaded PDFs"""
+    """Answer questions using LangChain RAG with conversation history"""
 
     if not request.question.strip():
         raise HTTPException(status_code=400, detail="Question cannot be empty")
 
     try:
-        # Search for relevant context
-        results = vector_store.search(request.question, n_results=3)
+        # Create or use existing session
+        session_id = request.session_id
+        if not session_id:
+            session_id = chat_service.create_session(title="New Chat")
+            if not session_id:
+                # Fallback to generating UUID if DB fails
+                import uuid
+                session_id = str(uuid.uuid4())
+                print("[WARNING] Database unavailable, using temporary session")
 
-        if not results['documents'][0]:
+        # Use similarity search to check relevance (LangChain/RAG)
+        results = vector_store.similarity_search(request.question, k=3)
+
+        if not results:
             raise HTTPException(
                 status_code=404,
                 detail="No PDF data found. Please add PDFs to the data/pdfs folder and restart the server."
             )
 
-        # Check relevance using similarity score (distance)
-        # Lower distance = more similar (cosine distance)
-        min_distance = min(results['distances'][0]) if results['distances'][0] else 1.0
+        # Check relevance using distance score
+        min_score = min([score for _, score in results])
 
-        # If all results have low similarity (high distance), question is not relevant
-        if min_distance > 0.7:  # Threshold for relevance
+        # If similarity is too low, question is not relevant
+        if min_score > 1.5:  # Threshold for relevance
             raise HTTPException(
                 status_code=404,
-                detail="This question is not related to QSS Technosoft. Please ask questions about our company, services, products, or business operations."
+                detail="[ERROR] This question is not related to QSS Technosoft. Please ask questions about our company, services, products, or business operations."
             )
 
-        # Combine retrieved chunks as context
-        context = "\n\n".join(results['documents'][0])
-        sources = [meta['source'] for meta in results['metadatas'][0]]
+        # Save user message to database
+        if session_id:
+            chat_service.add_message(
+                session_id=session_id,
+                role="user",
+                content=request.question
+            )
 
-        # Generate response using Ollama
-        answer = llm_service.generate_response(request.question, context)
+        # Get answer using RAG chain with conversation history (LangChain/RAG)
+        result = rag_service.get_answer(request.question, session_id=session_id)
+
+        # Save assistant response to database
+        if session_id:
+            chat_service.add_message(
+                session_id=session_id,
+                role="assistant",
+                content=result["answer"],
+                sources=result["sources"]
+            )
 
         return ChatResponse(
-            answer=answer,
-            sources=list(set(sources))
+            answer=result["answer"],
+            sources=result["sources"],
+            session_id=session_id
         )
 
     except HTTPException:
